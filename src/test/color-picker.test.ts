@@ -277,7 +277,7 @@ describe('rgba-color-picker', () => {
       expect(spy.callCount).to.equal(0);
     });
 
-    it('should not react on mouse events after a touch interaction', () => {
+    it('should not react to mouse events during a touch interaction', () => {
       picker.color = { r: 0, g: 0, b: 255, a: 1 };
       const spy = sinon.spy();
       picker.addEventListener('color-changed', spy);
@@ -288,7 +288,24 @@ describe('rgba-color-picker', () => {
       // Should be skipped
       hue.dispatchEvent(new FakeMouseEvent('mousedown', { pageX: left + 65, pageY: y })); // 3
       hue.dispatchEvent(new FakeMouseEvent('mousemove', { pageX: left + 125, pageY: y })); // 4
+      hue.dispatchEvent(new FakeTouchEvent('touchend', []));
       expect(spy.callCount).to.equal(2);
+    });
+
+    ['touchend', 'touchcancel'].forEach((endEvent) => {
+      it(`should accept mouse input after ${endEvent}`, () => {
+        picker.color = { r: 0, g: 0, b: 255, a: 1 };
+        const spy = sinon.spy();
+        picker.addEventListener('color-changed', spy);
+        const { left, top, width, height } = hue.getBoundingClientRect();
+        const pageY = top + height / 2;
+        const pageX = left + width / 2;
+        hue.dispatchEvent(new FakeTouchEvent('touchstart', [{ pageX, pageY }]));
+        hue.dispatchEvent(new FakeTouchEvent(endEvent, []));
+        hue.dispatchEvent(new FakeMouseEvent('mousedown', { pageX: left + width / 4, pageY }));
+        hue.dispatchEvent(new FakeMouseEvent('mouseup', { pageX: left + width / 4, pageY }));
+        expect(spy.callCount).to.equal(2);
+      });
     });
 
     it('should not reset hue after saturation is changed', () => {
