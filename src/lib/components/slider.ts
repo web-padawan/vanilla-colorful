@@ -7,18 +7,8 @@ export interface Offset {
   y: number;
 }
 
-let hasTouched = false;
-
 // Check if an event was triggered by touch
 const isTouch = (e: Event): e is TouchEvent => 'touches' in e;
-
-// Prevent mobile browsers from handling mouse events (conflicting with touch ones).
-// If we detected a touch interaction before, we prefer reacting to touch events only.
-const isValid = (event: Event): boolean => {
-  if (hasTouched && !isTouch(event)) return false;
-  if (!hasTouched) hasTouched = isTouch(event);
-  return true;
-};
 
 const pointerMove = (target: Slider, event: Event): void => {
   const pointer = isTouch(event) ? event.touches[0] : (event as MouseEvent);
@@ -80,6 +70,8 @@ export abstract class Slider {
 
   declare xy: boolean;
 
+  private dragInput?: 'mouse' | 'touch';
+
   constructor(root: ShadowRoot, part: string, aria: string, xy: boolean) {
     render(
       root,
@@ -96,10 +88,16 @@ export abstract class Slider {
     this.nodes = [el.firstChild as HTMLElement, el];
   }
 
-  set dragging(state: boolean) {
-    const toggleEvent = state ? document.addEventListener : document.removeEventListener;
-    toggleEvent(hasTouched ? 'touchmove' : 'mousemove', this);
-    toggleEvent(hasTouched ? 'touchend' : 'mouseup', this);
+  private toggleDragListeners(active: boolean): void {
+    const toggleEvent = active ? document.addEventListener : document.removeEventListener;
+    if (this.dragInput === 'touch') {
+      toggleEvent('touchmove', this);
+      toggleEvent('touchend', this);
+      toggleEvent('touchcancel', this);
+    } else {
+      toggleEvent('mousemove', this);
+      toggleEvent('mouseup', this);
+    }
   }
 
   handleEvent(event: Event): void {
@@ -107,11 +105,11 @@ export abstract class Slider {
       case 'mousedown':
       case 'touchstart':
         event.preventDefault();
-        // event.button is 0 in mousedown for left button activation
-        if (!isValid(event) || (!hasTouched && (event as MouseEvent).button != 0)) return;
+        if (this.dragInput || (!isTouch(event) && (event as MouseEvent).button !== 0)) return;
+        this.dragInput = isTouch(event) ? 'touch' : 'mouse';
         this.el.focus();
         pointerMove(this, event);
-        this.dragging = true;
+        this.toggleDragListeners(true);
         break;
       case 'mousemove':
       case 'touchmove':
@@ -120,7 +118,9 @@ export abstract class Slider {
         break;
       case 'mouseup':
       case 'touchend':
-        this.dragging = false;
+      case 'touchcancel':
+        this.toggleDragListeners(false);
+        this.dragInput = undefined;
         break;
       case 'keydown':
         keyMove(this, event as KeyboardEvent);
